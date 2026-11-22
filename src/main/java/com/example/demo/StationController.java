@@ -25,10 +25,7 @@ public class StationController {
         if (request == null || request.name() == null || request.name().isBlank() || request.name().length() > 255
                 || request.location() != null && request.location().length() > 255
                 || request.ipAddress() != null && request.ipAddress().length() > 255
-                || request.latitude() != null && (request.latitude().doubleValue() < -90 || request.latitude().doubleValue() > 90)
-                || request.longitude() != null && (request.longitude().doubleValue() < -180 || request.longitude().doubleValue() > 180)
-                || request.latitude() != null && request.latitude().scale() > 6
-                || request.longitude() != null && request.longitude().scale() > 6) {
+                || invalidCoordinates(request.latitude(), request.longitude())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid station");
         }
         Station station = new Station();
@@ -38,5 +35,28 @@ public class StationController {
         station.setLatitude(request.latitude());
         station.setLongitude(request.longitude());
         return repository.save(station);
+    }
+
+    @PatchMapping("/{id}/coordinates")
+    public Station updateCoordinates(@PathVariable Long id, @RequestBody StationCoordinatesRequest request) {
+        if (request == null || request.latitude() == null || request.longitude() == null
+                || invalidCoordinates(request.latitude(), request.longitude())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid station coordinates");
+        }
+        Station station = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Station not found"));
+        station.setLatitude(request.latitude());
+        station.setLongitude(request.longitude());
+        return repository.save(station);
+    }
+
+    private static boolean invalidCoordinates(java.math.BigDecimal latitude, java.math.BigDecimal longitude) {
+        return (latitude == null) != (longitude == null)
+                || latitude != null && (latitude.compareTo(java.math.BigDecimal.valueOf(-90)) < 0
+                        || latitude.compareTo(java.math.BigDecimal.valueOf(90)) > 0
+                        || latitude.scale() > 6)
+                || longitude != null && (longitude.compareTo(java.math.BigDecimal.valueOf(-180)) < 0
+                        || longitude.compareTo(java.math.BigDecimal.valueOf(180)) > 0
+                        || longitude.scale() > 6);
     }
 }

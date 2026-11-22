@@ -39,6 +39,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/measurements", "/api/heartbeat").hasRole("DEVICE")
                         .requestMatchers(HttpMethod.POST, "/api/stations", "/api/detectors").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/stations/*/coordinates").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
