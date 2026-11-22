@@ -36,12 +36,13 @@ public class SensorSimulator {
 
         Detector detector = detectors.get(random.nextInt(detectors.size()));
 
-        double raw = random.nextDouble() * 1.4;
+        boolean temperature = "Temperature".equalsIgnoreCase(detector.getType());
+        double raw = temperature ? 18 + random.nextDouble() * 12 : random.nextDouble() * 1.4;
         BigDecimal value = BigDecimal.valueOf(raw).setScale(3, RoundingMode.HALF_UP);
 
         if (detector.getStation() == null) return;
-        measurementService.record(detector.getId(), value, "uSv/h", java.util.UUID.randomUUID().toString(),
-                java.time.Instant.now(), detector.getStation().getId());
+        measurementService.record(detector.getId(), value, temperature ? "°C" : "uSv/h", java.util.UUID.randomUUID().toString(),
+                java.time.Instant.now(), detector.getStation().getId(), "EMULATOR");
 
         System.out.println("SIMULATOR: " + detector.getName() + " = " + value);
     }

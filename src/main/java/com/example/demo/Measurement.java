@@ -21,6 +21,9 @@ public class Measurement {
 
     private String unit;
 
+    @Column(length = 16)
+    private String source;
+
     @Column(name = "message_id", unique = true)
     private String messageId;
 
@@ -66,6 +69,8 @@ public class Measurement {
     }
     public String getUnit() { return unit; }
     public void setUnit(String unit) { this.unit = unit; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
     public String getMessageId() { return messageId; }
     public void setMessageId(String messageId) { this.messageId = messageId; }
     public Instant getMeasuredAt() { return measuredAt; }

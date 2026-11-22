@@ -103,7 +103,7 @@ input, select, button {
     <div class="card">Всего записей<br><b id="totalCount">0</b></div>
     <div class="card">Тревог<br><b id="alarmCount">0</b></div>
     <div class="card">Станций<br><b id="stationCount">0</b></div>
-    <div class="card">Последнее значение (µSv/h)<br><b id="lastValue">-</b></div>
+    <div class="card">Последняя радиация (µSv/h)<br><b id="lastValue">-</b></div>
     <div class="card">Обновлено<br><b id="lastUpdate">-</b></div>
 </div>
 
@@ -131,7 +131,7 @@ input, select, button {
     <th>CPU °C</th>
     <th>Свободно GB</th>
     <th>RAM %</th>
-    <th>Последняя связь</th>
+    <th>Последняя связь (Рига)</th>
 </tr>
 </thead>
 <tbody id="heartbeatData"></tbody>
@@ -146,7 +146,7 @@ input, select, button {
     <th>Станция</th>
     <th>Тип</th>
     <th>Сообщение</th>
-    <th>Время</th>
+    <th>Время (Рига)</th>
 </tr>
 </thead>
 <tbody id="eventData"></tbody>
@@ -160,8 +160,9 @@ input, select, button {
     <th>ID</th>
     <th>Станция</th>
     <th>Детектор</th>
-    <th>Значение (µSv/h)</th>
-    <th>Время</th>
+    <th>Значение</th>
+    <th>Источник</th>
+    <th>Время (Рига)</th>
     <th>Статус</th>
 </tr>
 </thead>
@@ -178,6 +179,22 @@ function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[c]);
+}
+
+const rigaDateTime = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Riga", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+});
+const rigaClock = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Riga", hour: "2-digit", minute: "2-digit",
+    second: "2-digit", hourCycle: "h23"
+});
+
+function formatRigaTime(value, clockOnly = false) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return (clockOnly ? rigaClock : rigaDateTime).format(date);
 }
 
 function getStationMapColor(station) {
@@ -269,7 +286,7 @@ async function loadStations() {
       .bindPopup(`
          <b>${escapeHtml(station.name)}</b><br>
          Status: ${state.text}<br>
-         Last seen: ${escapeHtml(station.lastSeen || "never")}
+         Last seen (Riga): ${escapeHtml(formatRigaTime(station.lastSeen))}
       `);
   
       markers.push(marker);
@@ -316,7 +333,7 @@ async function loadMeasurements() {
 
         rows.forEach(row => {
             const value = Number(row.value);
-            const state = getState(value);
+            const state = row.unit === "uSv/h" ? getState(value) : { text: "—", cls: "" };
 
             if (state.text === "ALARM") {
                 alarmCount++;
@@ -328,8 +345,9 @@ async function loadMeasurements() {
                 <td>${row.id}</td>
                 <td>${escapeHtml(row.detector?.station?.name)}</td>
                 <td>${escapeHtml(row.detector?.name)}</td>
-                <td>${value.toFixed(3)}</td>
-                <td>${escapeHtml(row.createdAt)}</td>
+                <td>${value.toFixed(3)} ${escapeHtml(row.unit)}</td>
+                <td>${row.source === "SENSOR" ? "Датчик" : row.source === "EMULATOR" ? "Эмулятор" : "Не указан"}</td>
+                <td>${escapeHtml(formatRigaTime(row.createdAt))}</td>
                 <td class="${state.cls}">${state.text}</td>
             `;
 
@@ -338,10 +356,11 @@ async function loadMeasurements() {
 
         document.getElementById("totalCount").textContent = rows.length;
         document.getElementById("alarmCount").textContent = alarmCount;
+        const latestRadiation = rows.find(row => row.unit === "uSv/h");
         document.getElementById("lastValue").textContent =
-            rows.length ? Number(rows[0].value).toFixed(3) : "-";
+            latestRadiation ? Number(latestRadiation.value).toFixed(3) : "-";
         document.getElementById("lastUpdate").textContent =
-            new Date().toLocaleTimeString();
+            formatRigaTime(new Date().toISOString(), true);
 
         //drawChart(rows);
 
@@ -357,14 +376,17 @@ function drawChart(rows) {
     const chartRows = [...rows].reverse();
 
     const labels = chartRows.map(r => {
-        return r.createdAt ? r.createdAt.substring(11, 19) : "#" + r.id;
+        return r.createdAt ? formatRigaTime(r.createdAt, true) : "#" + r.id;
     });
 
     const values = chartRows.map(r => Number(r.value));
+    const sourceNames = {SENSOR: "Датчик", EMULATOR: "Эмулятор"};
+    const sources = chartRows.map(r => sourceNames[r.source] ?? "Не указан");
 
+    const unit = chartRows[0]?.unit ?? "";
     const detectorName =
         chartRows.length > 0
-            ? chartRows[0].detector?.name ?? "Detector"
+            ? `${chartRows[0].detector?.name ?? "Detector"} (${unit})`
             : "Detector";
 
     const ctx = document.getElementById("chart");
@@ -380,14 +402,16 @@ function drawChart(rows) {
             datasets: [{
                 label: detectorName,
                 data: values,
+                pointBackgroundColor: chartRows.map(r => r.source === "SENSOR" ? "#087a36" : r.source === "EMULATOR" ? "#b86600" : "#777"),
                 tension: 0.2
             }]
         },
         options: {
             responsive: true,
+            plugins: { tooltip: { callbacks: { afterLabel: context => `Источник: ${sources[context.dataIndex]}` } } },
             scales: {
                 y: {
-                    beginAtZero: true
+                    beginAtZero: unit === "uSv/h"
                 }
             }
         }
@@ -430,7 +454,7 @@ async function loadHeartbeat() {
             <td>${row?.cpuTemp == null ? "-" : Number(row.cpuTemp).toFixed(1)}</td>
             <td>${row?.freeDiskGb == null ? "-" : Number(row.freeDiskGb).toFixed(1)}</td>
             <td>${row?.memoryPercent == null ? "-" : Number(row.memoryPercent).toFixed(1)}</td>
-            <td>${escapeHtml(station.lastSeen || "-")}</td>
+            <td>${escapeHtml(formatRigaTime(station.lastSeen))}</td>
         `;
 
         tbody.appendChild(tr);
@@ -452,7 +476,7 @@ async function loadEvents() {
             <td>${escapeHtml(row.station?.name)}</td>
             <td>${escapeHtml(row.eventType)}</td>
             <td>${escapeHtml(row.message)}</td>
-            <td>${escapeHtml(row.createdAt)}</td>
+            <td>${escapeHtml(formatRigaTime(row.createdAt))}</td>
         `;
 
         tbody.appendChild(tr);

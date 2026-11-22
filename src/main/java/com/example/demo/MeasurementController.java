@@ -41,6 +41,6 @@ public class MeasurementController {
     public Measurement create(@RequestBody MeasurementRequest request,
                               @AuthenticationPrincipal DevicePrincipal device) {
         return measurementService.record(request.detectorId(), request.value(), request.unit(),
-                request.messageId(), request.measuredAt(), device.stationId());
+                request.messageId(), request.measuredAt(), device.stationId(), request.source());
     }
 }

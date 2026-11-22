@@ -62,4 +62,35 @@ class MeasurementServiceTest {
         service.record(3L, new BigDecimal("0.7"), "uSv/h", "m2", measuredAt, 7L);
         verifyNoInteractions(events);
     }
+
+    @Test
+    void temperatureAcceptsNegativeCelsiusWithoutRadiationEvents() {
+        Detector detector = detectors.findById(3L).orElseThrow();
+        detector.setType("Temperature");
+        Measurement saved = service.record(3L, new BigDecimal("-10.125"), "°C", "t1", measuredAt, 7L);
+        assertEquals("°C", saved.getUnit());
+        assertEquals(new BigDecimal("-10.125"), saved.getValue());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void sourceIsSavedAndMustMatchOnIdempotentRetry() {
+        detectors.findById(3L).orElseThrow().setType("Temperature");
+        Measurement saved = service.record(3L, new BigDecimal("21.812"), "°C", "t1", measuredAt, 7L, "SENSOR");
+        assertEquals("SENSOR", saved.getSource());
+        when(measurements.findByMessageId("t1")).thenReturn(Optional.of(saved));
+        assertSame(saved, service.record(3L, new BigDecimal("21.812"), "°C", "t1", measuredAt, 7L, "SENSOR"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.record(3L, new BigDecimal("21.812"), "°C", "t1", measuredAt, 7L, "EMULATOR"));
+    }
+
+    @Test
+    void temperatureRejectsRadiationUnitAndOutOfRangeValue() {
+        detectors.findById(3L).orElseThrow().setType("Temperature");
+        assertThrows(ResponseStatusException.class,
+                () -> service.record(3L, BigDecimal.ONE, "uSv/h", "t1", measuredAt, 7L));
+        assertThrows(ResponseStatusException.class,
+                () -> service.record(3L, new BigDecimal("126"), "°C", "t2", measuredAt, 7L));
+        verify(measurements, never()).save(any());
+    }
 }
