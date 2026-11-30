@@ -73,6 +73,23 @@ ID слева должен совпадать с ID станции в базе. 
 RadiationMonitor-TestServer`. Для другого IP или порта передайте `-LanAddress` и `-Port`.
 Автозапуск работает после входа пользователя в Windows; компьютер и учётная запись должны
 иметь доступ к Java, Maven и каталогу проекта. Сам сервер хранит данные теста в файловой H2-базе.
+
+### Текущий Pi и PostgreSQL
+
+После смены сети сервер запускается задачей `RadiationMonitor-PrivateServer`
+на `127.0.0.1:8080`; установщик — `./install-private-server-autostart.ps1`.
+Tailscale Serve публикует его внутри tailnet по адресу
+`https://dimlb.tail687131.ts.net/`, проксируя на локальный HTTP-порт 8080.
+PostgreSQL остаётся на `127.0.0.1:5433/radiation`. Старые задачи
+`RadiationMonitor-PostgresServer` и `RadiationMonitor-TestServer` отключены.
+Сейчас станция Pi имеет ID 3, дозовый детектор ID 5 и
+температурные DS18B20 ID 6 и ID 7. Токен станции 3 задаётся только в игнорируемом Git
+`.env.local.ps1`; на Pi хранится только его собственный токен.
+
+Свежие записи видны в pgAdmin через `127.0.0.1:5433`, БД `radiation`, таблицы
+`public.stations`, `public.detectors`, `public.measurements` и `public.station_heartbeat`.
+Резервная копия перед переключением находится в `db/backups/` и не добавляется в Git.
+Прежняя тестовая H2 остаётся отдельно в `../radiation-pi/data/lan-https/`.
 Симуляторы используют уже существующие станции и детекторы; если их нет, в логе будет
 `no stations found` или `no detectors found`. DEMO записывает данные в настроенную БД,
 поэтому не запускайте его для реальных станций. Свойство `spring.application.name=demo`
