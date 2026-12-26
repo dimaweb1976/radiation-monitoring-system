@@ -41,12 +41,16 @@ public class MeasurementService {
         if (detectorId == null || value == null || value.scale() > 3
                 || messageId == null || messageId.isBlank() || messageId.length() > 100
                 || measuredAt == null || measuredAt.isAfter(Instant.now().plusSeconds(300))
-                || (source != null && !"SENSOR".equals(source) && !"EMULATOR".equals(source))) {
+                || (source != null && !"SENSOR".equals(source) && !"EMULATOR".equals(source)
+                    && !"WEATHER_API".equals(source))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid measurement");
         }
         Detector detector = detectors.findById(detectorId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Detector not found"));
         boolean temperature = "Temperature".equalsIgnoreCase(detector.getType());
+        if ("WEATHER_API".equals(source) && !temperature) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Weather data must use a temperature detector");
+        }
         if (temperature ? (!"°C".equals(unit) || value.compareTo(new BigDecimal("-55")) < 0
                 || value.compareTo(new BigDecimal("125")) > 0)
                 : (!"uSv/h".equals(unit) || value.signum() < 0

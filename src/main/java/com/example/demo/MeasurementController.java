@@ -3,6 +3,12 @@ package com.example.demo;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/measurements")
@@ -26,7 +32,12 @@ public class MeasurementController {
 
     @GetMapping("/latest")
     public List<Measurement> latest() {
-        return repository.findTop100ByOrderByIdDesc();
+        List<Measurement> rows = new ArrayList<>(repository.findTop100ByOrderByIdDesc());
+        repository.findTopByDetector_NameOrderByIdDesc(BolderajaWeatherCollector.DETECTOR_NAME)
+                .ifPresent(outdoor -> {
+                    if (rows.stream().noneMatch(row -> row.getId().equals(outdoor.getId()))) rows.add(outdoor);
+                });
+        return rows;
     }
     @GetMapping("/detector/{id}")
     public List<Measurement> byDetector(@PathVariable Long id) {

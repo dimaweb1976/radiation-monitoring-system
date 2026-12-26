@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
+        "radiation.weather.enabled=false",
         "radiation.auth.admin-token=long-admin-token-for-test",
         "radiation.auth.device-tokens=1:long-device-token-for-test"
 })

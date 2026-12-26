@@ -13,4 +13,5 @@ public interface MeasurementRepository extends JpaRepository<Measurement, Long> 
     List<Measurement> findTop500ByDetectorIdOrderByIdDesc(Long detectorId);
     Optional<Measurement> findByMessageId(String messageId);
     Optional<Measurement> findTopByDetectorIdOrderByIdDesc(Long detectorId);
+    Optional<Measurement> findTopByDetector_NameOrderByIdDesc(String detectorName);
 }

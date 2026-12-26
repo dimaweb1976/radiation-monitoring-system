@@ -85,6 +85,19 @@ class MeasurementServiceTest {
     }
 
     @Test
+    void modelWeatherSourceIsAcceptedForTemperatureOnly() {
+        Detector detector = detectors.findById(3L).orElseThrow();
+        detector.setType("Temperature");
+        Measurement saved = service.record(3L, new BigDecimal("-1.0"), "°C",
+                "weather-1", measuredAt, 7L, "WEATHER_API");
+        assertEquals("WEATHER_API", saved.getSource());
+        detector.setType("Radiation");
+        assertThrows(ResponseStatusException.class,
+                () -> service.record(3L, BigDecimal.ONE, "uSv/h", "weather-2",
+                        measuredAt, 7L, "WEATHER_API"));
+    }
+
+    @Test
     void temperatureRejectsRadiationUnitAndOutOfRangeValue() {
         detectors.findById(3L).orElseThrow().setType("Temperature");
         assertThrows(ResponseStatusException.class,

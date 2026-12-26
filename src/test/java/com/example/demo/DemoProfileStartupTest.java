@@ -14,7 +14,8 @@ import org.springframework.test.context.ActiveProfiles;
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.show-sql=false"
+        "spring.jpa.show-sql=false",
+        "radiation.weather.enabled=false"
 })
 @ActiveProfiles("demo")
 class DemoProfileStartupTest {
