@@ -84,6 +84,17 @@ th {
     margin-bottom: 25px;
 }
 
+.chartControls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.chartControls select, .chartControls button {
+    margin-right: 0;
+}
+
 form {
     margin-bottom: 20px;
 }
@@ -110,12 +121,25 @@ input, select, button {
 <h2>Карта станций</h2>
 <div id="map"></div>
 
-<label for="detectorId">График детектора:</label>
-<select id="detectorId"></select>
-
-<button onclick="refreshAll()">Обновить</button>
+<div class="chartControls">
+    <label for="detectorId">График детектора:</label>
+    <select id="detectorId"></select>
+    <label for="chartHours">Период:</label>
+    <select id="chartHours">
+        <option value="1">1 час</option>
+        <option value="6">6 часов</option>
+        <option value="24" selected>24 часа</option>
+        <option value="168">7 дней</option>
+    </select>
+    <button onclick="refreshAll(true)">Обновить</button>
+</div>
+<p id="chartStatus" role="status"></p>
 
 <p id="status">Загрузка...</p>
+<p>Наружная температура для Болдераи — модельная оценка на высоте 2 м,
+   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+   (<a href="https://open-meteo.com/en/license" target="_blank" rel="noopener">CC BY 4.0</a>).
+   Это не показание установленного на улице датчика.</p>
 
 <div id="chartContainer">
     <canvas id="chart"></canvas>
@@ -293,12 +317,15 @@ async function loadStations() {
     });
 }
 
+let latestDetectorId = null;
+let detectorSelectionInitialized = false;
+
 async function loadDetectors() {
     const response = await fetch("/api/detectors");
     const detectors = await response.json();
 
     const select = document.getElementById("detectorId");
-    const selected = select.value;
+    const selected = detectorSelectionInitialized ? select.value : "";
     select.innerHTML = "";
 
     detectors.forEach(detector => {
@@ -311,8 +338,13 @@ async function loadDetectors() {
         select.appendChild(option);
     });
 
-    select.onchange = loadChartBySelectedDetector;
-    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    select.onchange = () => loadChartBySelectedDetector(true);
+    if ([...select.options].some(option => option.value === selected)) {
+        select.value = selected;
+    } else if ([...select.options].some(option => option.value === String(latestDetectorId))) {
+        select.value = String(latestDetectorId);
+    }
+    detectorSelectionInitialized = true;
 }
 
 async function loadMeasurements() {
@@ -326,6 +358,8 @@ async function loadMeasurements() {
        const response = await fetch("/api/measurements/latest");
 
         const rows = await response.json();
+        latestDetectorId = (rows.find(row => row.unit === "°C" && row.source === "SENSOR" && row.detector?.id != null)
+            ?? rows.find(row => row.detector?.id != null))?.detector.id ?? null;
 
         tbody.innerHTML = "";
 
@@ -346,8 +380,8 @@ async function loadMeasurements() {
                 <td>${escapeHtml(row.detector?.station?.name)}</td>
                 <td>${escapeHtml(row.detector?.name)}</td>
                 <td>${value.toFixed(3)} ${escapeHtml(row.unit)}</td>
-                <td>${row.source === "SENSOR" ? "Датчик" : row.source === "EMULATOR" ? "Эмулятор" : "Не указан"}</td>
-                <td>${escapeHtml(formatRigaTime(row.createdAt))}</td>
+                <td>${row.source === "SENSOR" ? "Датчик" : row.source === "EMULATOR" ? "Эмулятор" : row.source === "WEATHER_API" ? "Модель Open-Meteo" : "Не указан"}</td>
+                <td>${escapeHtml(formatRigaTime(row.source === "WEATHER_API" ? row.measuredAt : row.createdAt))}</td>
                 <td class="${state.cls}">${state.text}</td>
             `;
 
@@ -364,7 +398,7 @@ async function loadMeasurements() {
 
         //drawChart(rows);
 
-        status.textContent = "Записей: " + rows.length;
+        status.textContent = "Последних записей: " + rows.length;
 
     } catch (e) {
         console.error(e);
@@ -374,13 +408,15 @@ async function loadMeasurements() {
 
 function drawChart(rows) {
     const chartRows = [...rows].reverse();
+    const showDate = Number(document.getElementById("chartHours").value) >= 24;
 
     const labels = chartRows.map(r => {
-        return r.createdAt ? formatRigaTime(r.createdAt, true) : "#" + r.id;
+        const time = r.measuredAt ?? r.createdAt;
+        return time ? formatRigaTime(time, !showDate) : "#" + r.id;
     });
 
     const values = chartRows.map(r => Number(r.value));
-    const sourceNames = {SENSOR: "Датчик", EMULATOR: "Эмулятор"};
+    const sourceNames = {SENSOR: "Датчик", EMULATOR: "Эмулятор", WEATHER_API: "Модель Open-Meteo"};
     const sources = chartRows.map(r => sourceNames[r.source] ?? "Не указан");
 
     const unit = chartRows[0]?.unit ?? "";
@@ -402,7 +438,7 @@ function drawChart(rows) {
             datasets: [{
                 label: detectorName,
                 data: values,
-                pointBackgroundColor: chartRows.map(r => r.source === "SENSOR" ? "#087a36" : r.source === "EMULATOR" ? "#b86600" : "#777"),
+                pointBackgroundColor: chartRows.map(r => r.source === "SENSOR" ? "#087a36" : r.source === "EMULATOR" ? "#b86600" : r.source === "WEATHER_API" ? "#1876bb" : "#777"),
                 tension: 0.2
             }]
         },
@@ -418,18 +454,40 @@ function drawChart(rows) {
     });
 }
 
-async function loadChartBySelectedDetector() {
+let lastChartFetch = 0;
+let lastChartKey = "";
+let chartRequestId = 0;
+
+async function loadChartBySelectedDetector(force = false) {
     const detectorId = document.getElementById("detectorId").value;
+    const hours = document.getElementById("chartHours").value;
 
     if (!detectorId) {
         return;
     }
 
-    const response = await fetch(`/api/measurements/detector/${detectorId}`);
-    const rows = await response.json();
-
-    drawChart(rows);
+    const key = `${detectorId}:${hours}`;
+    if (!force && key === lastChartKey && Date.now() - lastChartFetch < 30000) return;
+    const requestId = ++chartRequestId;
+    const chartStatus = document.getElementById("chartStatus");
+    chartStatus.textContent = "Загрузка графика...";
+    try {
+        const response = await fetch(`/api/measurements/detector/${encodeURIComponent(detectorId)}/history?hours=${hours}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rows = await response.json();
+        if (requestId !== chartRequestId) return;
+        drawChart(rows);
+        lastChartKey = key;
+        lastChartFetch = Date.now();
+        chartStatus.textContent = rows.length ? `Точек на графике: ${rows.length}` : "За выбранный период показаний нет";
+    } catch (error) {
+        if (requestId !== chartRequestId) return;
+        console.error(error);
+        chartStatus.textContent = "Не удалось загрузить график";
+    }
 }
+
+document.getElementById("chartHours").onchange = () => loadChartBySelectedDetector(true);
 
 async function loadHeartbeat() {
     const [heartbeatResponse, stationsResponse] = await Promise.all([
@@ -483,7 +541,7 @@ async function loadEvents() {
     });
 }
 
-async function refreshAll() {
+async function refreshAll(forceChart = false) {
     await Promise.allSettled([
         loadStations(),
         loadMeasurements(),
@@ -491,7 +549,7 @@ async function refreshAll() {
         loadEvents(),
     ]);
     await loadDetectors();
-    await loadChartBySelectedDetector();
+    await loadChartBySelectedDetector(forceChart);
 }
 
 initMap();

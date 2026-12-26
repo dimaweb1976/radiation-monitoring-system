@@ -1,9 +1,11 @@
 package com.example.demo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
+import java.util.List;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,5 +57,32 @@ class UtcPersistenceTest {
         entityManager.clear();
         assertEquals(0, measurements.findById(measurement.getId()).orElseThrow().getValue()
                 .compareTo(new BigDecimal("0.546")));
+    }
+
+    @Test
+    void detectorHistoryIsFilteredByTimeAndSortedChronologically() {
+        Station station = new Station();
+        station.setName("History test");
+        stations.saveAndFlush(station);
+        Detector detector = new Detector();
+        detector.setName("Temperature");
+        detector.setStation(station);
+        detectors.saveAndFlush(detector);
+
+        Instant from = Instant.parse("2026-09-23T12:00:00Z");
+        for (int offset : List.of(-1, 120, 60)) {
+            Measurement measurement = new Measurement();
+            measurement.setDetector(detector);
+            measurement.setValue(BigDecimal.valueOf(offset));
+            measurement.setCreatedAt(from.plusSeconds(offset));
+            measurement.setMeasuredAt(from.plusSeconds(offset));
+            measurements.saveAndFlush(measurement);
+        }
+        entityManager.clear();
+
+        List<Measurement> history = measurements
+                .findByDetectorIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAscIdAsc(detector.getId(), from);
+        assertIterableEquals(List.of(60, 120),
+                history.stream().map(row -> row.getValue().intValueExact()).toList());
     }
 }

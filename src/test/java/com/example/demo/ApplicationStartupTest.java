@@ -2,6 +2,7 @@ package com.example.demo;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,14 @@ class ApplicationStartupTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/measurements").header("Authorization", "Bearer long-device-token-for-test")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void historyEndpointAcceptsSelectedPeriodAndRejectsUnsupportedPeriod() throws Exception {
+        mvc.perform(get("/api/measurements/detector/1/history").param("hours", "6"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/measurements/detector/1/history").param("hours", "0"))
                 .andExpect(status().isBadRequest());
     }
 }

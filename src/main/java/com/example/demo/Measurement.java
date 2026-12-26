@@ -5,7 +5,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name = "measurements")
+@Table(name = "measurements", indexes =
+        @Index(name = "idx_measurements_detector_measured_at", columnList = "detector_id, measured_at"))
 public class Measurement {
 
     @Id

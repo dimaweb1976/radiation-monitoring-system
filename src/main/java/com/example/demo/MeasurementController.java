@@ -44,6 +44,18 @@ public class MeasurementController {
         return repository.findTop100ByDetectorIdOrderByIdDesc(id);
     }
 
+    @GetMapping("/detector/{id}/history")
+    public List<Measurement> history(@PathVariable Long id, @RequestParam(defaultValue = "24") int hours) {
+        if (hours != 1 && hours != 6 && hours != 24 && hours != 168) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported periods: 1, 6, 24, 168 hours");
+        }
+        Instant from = Instant.now().minus(hours, ChronoUnit.HOURS);
+        List<Measurement> rows = new ArrayList<>(MeasurementHistorySampler.sample(
+                repository.findByDetectorIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAscIdAsc(id, from)));
+        Collections.reverse(rows);
+        return rows;
+    }
+
     @GetMapping("/detector/{id}/500")
     public List<Measurement> byDetector500(@PathVariable Long id) {
         return repository.findTop500ByDetectorIdOrderByIdDesc(id);
